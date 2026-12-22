@@ -52,7 +52,7 @@ jobs:
       - name: Download
         if: ${{ inputs.only != 'postcodes' || matrix.map.addresses }}
         run: |
-          curl -fsSL --retry 5 -o "/mnt/work/${{ matrix.map.id }}.osm.pbf" "${{ matrix.map.pbf }}"
+          curl -fsSL --retry 8 --retry-delay 20 --retry-all-errors -o "/mnt/work/${{ matrix.map.id }}.osm.pbf" "${{ matrix.map.pbf }}"
       - name: Build
         if: ${{ inputs.only == 'everything' }}
         run: |
