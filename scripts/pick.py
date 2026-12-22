@@ -23,4 +23,5 @@ if not picked or len(picked) > 256:
     sys.exit(f"{len(picked)} maps picked; a run builds 1 to 256")
 # Biggest first, so the longest builds are not left for last.
 picked.sort(key=lambda r: -r["pbf_bytes"])
-print("matrix=" + json.dumps([{"id": r["id"], "pbf": r["pbf"]} for r in picked]))
+# addresses: whether postcodes.py reads the extract (not for the United States).
+print("matrix=" + json.dumps([{"id": r["id"], "pbf": r["pbf"], "addresses": r["country"] != ["US"]} for r in picked]))

@@ -1,7 +1,8 @@
 # Builds routing maps from OpenStreetMap and publishes them in the "maps"
 # release: <id>.tar, the map; <id>.borders.json, its area and the points where
 # its roads cross into the maps next to it; and regions.json, the list the app
-# reads.
+# reads. The areas of the map's postal codes, <id>.postcodes.json, go in a
+# release of their own, "postcodes": a release holds at most 1000 files.
 #
 # Run it from the Actions tab with the maps to build: ids from
 # build-list.json ("portugal,andorra"), or "1/2" and then "2/2" for all of
@@ -14,10 +15,11 @@ on:
       maps:
         description: 'Map ids, comma separated, or "N/M" for a share of all of them'
         required: true
-      borders_only:
-        description: "Only the border files, for maps already built"
-        type: boolean
-        default: false
+      only:
+        description: "Everything, or only one kind of file for maps already built"
+        type: choice
+        options: [everything, borders, postcodes]
+        default: everything
 
 permissions:
   contents: write
@@ -46,17 +48,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # The runner's big second disk.
+      - run: sudo mkdir -p /mnt/work && sudo chown "$USER" /mnt/work
       - name: Download
+        if: ${{ inputs.only != 'postcodes' || matrix.map.addresses }}
         run: |
-          sudo mkdir -p /mnt/work && sudo chown "$USER" /mnt/work
           curl -fsSL --retry 5 -o "/mnt/work/${{ matrix.map.id }}.osm.pbf" "${{ matrix.map.pbf }}"
       - name: Build
-        if: ${{ !inputs.borders_only }}
+        if: ${{ inputs.only == 'everything' }}
         run: |
           docker run --rm -v /mnt/work:/work -v "$PWD/scripts:/scripts:ro" \
             ghcr.io/valhalla/valhalla:3.9.1 bash /scripts/build-region.sh "${{ matrix.map.id }}"
       - name: Upload
-        if: ${{ !inputs.borders_only }}
+        if: ${{ inputs.only == 'everything' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -67,6 +70,7 @@ jobs:
           [ "$bytes" -lt 2147483648 ] || { echo "Too big for one file: split this map in build-list.json"; exit 1; }
           gh release upload maps "$f" --clobber -R "$GITHUB_REPOSITORY"
       - name: Borders
+        if: ${{ inputs.only != 'postcodes' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -74,6 +78,19 @@ jobs:
           f="/mnt/work/${{ matrix.map.id }}.borders.json"
           /tmp/venv/bin/python scripts/borders.py "${{ matrix.map.id }}" "/mnt/work/${{ matrix.map.id }}.osm.pbf" > "$f"
           gh release upload maps "$f" --clobber -R "$GITHUB_REPOSITORY"
+      - name: Postal codes
+        if: ${{ inputs.only != 'borders' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m venv /tmp/venv && /tmp/venv/bin/pip install --quiet osmium shapely numpy scipy contourpy pyshp
+          name="${{ matrix.map.id }}.postcodes.json"
+          /tmp/venv/bin/python scripts/postcodes.py "${{ matrix.map.id }}" "/mnt/work/${{ matrix.map.id }}.osm.pbf" "/mnt/work/$name"
+          if [ -f "/mnt/work/$name" ]; then
+            gh release upload postcodes "/mnt/work/$name" --clobber -R "$GITHUB_REPOSITORY"
+          elif gh release view postcodes -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -qx "$name"; then
+            gh release delete-asset postcodes "$name" -y -R "$GITHUB_REPOSITORY"
+          fi
 
   publish:
     needs: build

@@ -106,6 +106,25 @@ def main():
                 s = p + "-" + s
         return s
 
+    # The countries a map is in, for how its postal codes are written
+    # (postcodes.py): from the map itself or the one it is part of. Geofabrik
+    # gives none, or not all, for these.
+    BY_HAND = {
+        "american-oceania": ["US"], "canary-islands": ["ES"], "comores": ["KM"], "guernsey-jersey": ["GG", "JE"],
+        "isle-of-man": ["IM"], "kosovo": ["XK"], "ireland-and-northern-ireland": ["IE", "GB"],
+    }
+
+    def country(i):
+        first = i
+        if i in BY_HAND:
+            return BY_HAND[i]
+        while i:
+            p = regions[i]["properties"]
+            if p.get("iso3166-1:alpha2"):
+                return p["iso3166-1:alpha2"]
+            i = p.get("parent")
+        sys.exit(f"no country for {first}: add it to BY_HAND")
+
     picked = []
 
     def take(i):
@@ -129,6 +148,7 @@ def main():
             "pbf": regions[i]["properties"]["urls"]["pbf"],
             "pbf_bytes": sizes[i],
             "bbox": bbox(regions[i]["geometry"]),
+            "country": country(i),
         }
         for i in picked
     ]
