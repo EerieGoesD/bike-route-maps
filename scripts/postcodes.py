@@ -272,6 +272,12 @@ def coastline(pbf):
     return np.c_[np.stack(mercator(a[:, 0], a[:, 1]), 1), np.stack(mercator(b[:, 0], b[:, 1]), 1)]
 
 
+def within(area, other):
+    """A map that lies inside another (Berlin in Brandenburg, Monaco in
+    Provence): everything on it is its own."""
+    return shapely.intersection(area, other).area > 0.9 * area.area
+
+
 def ours(map_id, lon, lat):
     """Which places are this map's own. Geofabrik draws each map a little past
     the border, so a strip of the country next to it is on it too; there a
@@ -283,6 +289,8 @@ def ours(map_id, lon, lat):
     next_door = np.zeros(len(lon), bool)
     for other in rows[map_id]["neighbours"]:
         o = shapely.make_valid(shape(outlines[other]))
+        if within(area, o):
+            continue
         shapely.prepare(o)
         inside = np.flatnonzero(shapely.contains_xy(o, lon, lat))
         if not len(inside):
@@ -305,6 +313,8 @@ def inside_border(map_id):
     for other in rows[map_id]["neighbours"]:
         if not set(rows[other]["country"]) & set(rows[map_id]["country"]):
             o = flat(shapely.make_valid(shape(outlines[other])))
+            if within(area, o):
+                continue
             # Half the strip's usual width.
             land = shapely.difference(land, shapely.buffer(o, -600))
     return shapely.simplify(land, 100)
